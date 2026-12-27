@@ -1,0 +1,920 @@
+<!-- language: HTML, file: time_site.html -->
+<!-- target: любой браузер (Chrome/Edge/Firefox), Windows 10/11 -->
+<!-- Один файл. Часы/имя/фоны + Калькулятор + Змейка + Тетрис. -->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Время</title>
+<style>
+  :root {
+    --text: #ffffff;
+    --muted: rgba(255,255,255,0.55);
+    --accent: #ffd166;
+    --glass: rgba(18,22,30,0.55);
+    --border: rgba(255,255,255,0.14);
+    --game-bg: rgba(10,12,20,0.82);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, sans-serif; }
+  html, body { height: 100%; overflow: hidden; color: var(--text); }
+
+  #bg-canvas {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 0;
+  }
+  #vignette {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
+  }
+
+  /* ---------- ВЕРХНИЕ ВКЛАДКИ (фоны) ---------- */
+  #tabs {
+    position: fixed; top: 18px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; gap: 6px;
+    z-index: 20;
+    background: var(--glass);
+    backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35);
+  }
+  .tab {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all .2s ease;
+  }
+  .tab:hover { color: var(--text); border-color: var(--border); }
+  .tab.active {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+    box-shadow: 0 0 18px rgba(255,209,102,0.45);
+  }
+
+  /* ---------- ВКЛАДКИ РАЗДЕЛОВ (под фонами) ---------- */
+  #section-tabs {
+    position: fixed; top: 70px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; gap: 6px;
+    z-index: 20;
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 5px;
+  }
+  .sec-tab {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1px;
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .sec-tab:hover { color: var(--text); border-color: var(--border); }
+  .sec-tab.active {
+    background: rgba(255,209,102,0.18);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  /* ---------- ИМЯ ---------- */
+  #name-tag {
+    position: fixed; top: 18px; left: 18px;
+    z-index: 20;
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px 14px;
+    min-width: 150px;
+  }
+  #name-tag .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  #name-tag .val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+
+  /* ---------- РАЗДЕЛЫ ---------- */
+  .section {
+    position: fixed; inset: 0;
+    z-index: 10;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+  }
+  .section.active { display: flex; }
+
+  /* ---------- ЧАСЫ ---------- */
+  #greeting {
+    font-size: 18px; color: var(--muted);
+    letter-spacing: 3px; text-transform: uppercase;
+    margin-bottom: 10px;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  }
+  #clock-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+  #clock {
+    font-size: clamp(72px, 15vw, 180px);
+    font-weight: 900; letter-spacing: 6px; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 40px rgba(255,255,255,0.18), 0 0 90px rgba(255,209,102,0.12);
+  }
+  #clock .colon { color: var(--accent); animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 0%,50%{opacity:1} 50.01%,100%{opacity:.25} }
+  #seconds {
+    position: absolute; right: -28px; top: 0;
+    font-size: clamp(20px, 3vw, 34px); font-weight: 800;
+    color: var(--accent); font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 18px rgba(255,209,102,0.6);
+  }
+  #ring {
+    position: absolute;
+    width: clamp(220px, 34vw, 420px);
+    height: clamp(220px, 34vw, 420px);
+    opacity: 0.35;
+  }
+  #ring circle { fill: none; stroke-width: 2; }
+  #ring .bg { stroke: rgba(255,255,255,0.08); }
+  #ring .fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+  #date { margin-top: 18px; font-size: 15px; color: var(--muted); letter-spacing: 1.5px; }
+  #name-box {
+    margin-top: 30px;
+    display: flex; align-items: center; gap: 10px;
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 16px;
+  }
+  #name-box label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  #name-input {
+    background: transparent; border: none; outline: none;
+    color: var(--text); font-size: 16px; font-weight: 700; width: 220px;
+  }
+
+  /* ---------- КАЛЬКУЛЯТОР ---------- */
+  #calc-wrap {
+    background: var(--game-bg);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+    width: 320px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  #calc-display {
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: right;
+    font-size: 30px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 14px;
+    min-height: 64px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  #calc-buttons {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .calc-btn {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 18px; font-weight: 700;
+    padding: 14px 0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .calc-btn:hover { background: rgba(255,255,255,0.16); }
+  .calc-btn.op { color: var(--accent); }
+  .calc-btn.eq { background: var(--accent); color: #000; }
+  .calc-btn.eq:hover { background: #ffe08a; }
+  .calc-btn.clear { color: #ff6b6b; }
+
+  /* ---------- ЗМЕЙКА / ТЕТРИС ---------- */
+  .game-wrap {
+    background: var(--game-bg);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  .game-title {
+    font-size: 13px; font-weight: 800; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--accent);
+  }
+  .game-score {
+    font-size: 13px; color: var(--muted); font-weight: 700;
+  }
+  canvas.game-canvas {
+    background: #05070f;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: block;
+  }
+  .game-btn {
+    background: var(--accent); color: #000;
+    border: none; border-radius: 8px;
+    padding: 8px 18px; font-weight: 800; font-size: 12px;
+    cursor: pointer; text-transform: uppercase;
+  }
+  .game-btn:hover { background: #ffe08a; }
+  .game-hint { font-size: 11px; color: var(--muted); text-align: center; max-width: 300px; line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+<div id="vignette"></div>
+
+<div id="name-tag">
+  <div class="lbl">Имя</div>
+  <div class="val" id="name-tag-val">—</div>
+</div>
+
+<div id="tabs">
+  <button class="tab active" data-bg="night">Ночь</button>
+  <button class="tab" data-bg="sunset">Закат</button>
+  <button class="tab" data-bg="stars">Звёзды</button>
+  <button class="tab" data-bg="rain">Дождь</button>
+  <button class="tab" data-bg="aurora">Аврора</button>
+</div>
+
+<div id="section-tabs">
+  <button class="sec-tab active" data-sec="clock">Часы</button>
+  <button class="sec-tab" data-sec="calc">Калькулятор</button>
+  <button class="sec-tab" data-sec="snake">Змейка</button>
+  <button class="sec-tab" data-sec="tetris">Тетрис</button>
+</div>
+
+<!-- ЧАСЫ -->
+<div class="section active" id="sec-clock">
+  <div id="greeting">Доброй ночи</div>
+  <div id="clock-wrap">
+    <svg id="ring" viewBox="0 0 200 200">
+      <circle class="bg" cx="100" cy="100" r="94"></circle>
+      <circle class="fg" cx="100" cy="100" r="94" id="ring-fg"></circle>
+    </svg>
+    <div id="clock">00<span class="colon">:</span>00</div>
+    <div id="seconds">00</div>
+  </div>
+  <div id="date">—</div>
+  <div id="name-box">
+    <label>Имя</label>
+    <input id="name-input" type="text" placeholder="Введи имя..." maxlength="24">
+  </div>
+</div>
+
+<!-- КАЛЬКУЛЯТОР -->
+<div class="section" id="sec-calc">
+  <div id="calc-wrap">
+    <div id="calc-display">0</div>
+    <div id="calc-buttons">
+      <button class="calc-btn clear" data-k="C">C</button>
+      <button class="calc-btn op" data-k="(">(</button>
+      <button class="calc-btn op" data-k=")">)</button>
+      <button class="calc-btn op" data-k="/">÷</button>
+      <button class="calc-btn" data-k="7">7</button>
+      <button class="calc-btn" data-k="8">8</button>
+      <button class="calc-btn" data-k="9">9</button>
+      <button class="calc-btn op" data-k="*">×</button>
+      <button class="calc-btn" data-k="4">4</button>
+      <button class="calc-btn" data-k="5">5</button>
+      <button class="calc-btn" data-k="6">6</button>
+      <button class="calc-btn op" data-k="-">−</button>
+      <button class="calc-btn" data-k="1">1</button>
+      <button class="calc-btn" data-k="2">2</button>
+      <button class="calc-btn" data-k="3">3</button>
+      <button class="calc-btn op" data-k="+">+</button>
+      <button class="calc-btn" data-k="0">0</button>
+      <button class="calc-btn" data-k=".">.</button>
+      <button class="calc-btn clear" data-k="DEL">⌫</button>
+      <button class="calc-btn eq" data-k="=">=</button>
+    </div>
+  </div>
+</div>
+
+<!-- ЗМЕЙКА -->
+<div class="section" id="sec-snake">
+  <div class="game-wrap">
+    <div class="game-title">Змейка</div>
+    <div class="game-score">Счёт: <span id="snake-score">0</span></div>
+    <canvas id="snake-canvas" class="game-canvas" width="400" height="400"></canvas>
+    <button class="game-btn" id="snake-restart">Заново</button>
+    <div class="game-hint">Стрелки / WASD — движение. Собирай яблоки, не врезайся в стены и себя.</div>
+  </div>
+</div>
+
+<!-- ТЕТРИС -->
+<div class="section" id="sec-tetris">
+  <div class="game-wrap">
+    <div class="game-title">Тетрис</div>
+    <div class="game-score">Очки: <span id="tetris-score">0</span> · Линии: <span id="tetris-lines">0</span></div>
+    <canvas id="tetris-canvas" class="game-canvas" width="300" height="600"></canvas>
+    <button class="game-btn" id="tetris-restart">Заново</button>
+    <div class="game-hint">← → — двигать, ↑ — поворот, ↓ — ускорить, Пробел — сброс.</div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+  /* ============================================================
+     ИМЯ
+     ============================================================ */
+  const nameInput = document.getElementById("name-input");
+  const nameTagVal = document.getElementById("name-tag-val");
+
+  function applyName() {
+    const n = (nameInput.value || "").trim();
+    nameTagVal.textContent = n || "—";
+    document.title = n ? `${n} · Время` : "Время";
+    try { localStorage.setItem("ts_name", n); } catch (e) {}
+  }
+  nameInput.addEventListener("input", applyName);
+  try { nameInput.value = localStorage.getItem("ts_name") || ""; } catch (e) {}
+  applyName();
+
+  /* ============================================================
+     ЧАСЫ
+     ============================================================ */
+  const clockEl = document.getElementById("clock");
+  const secEl = document.getElementById("seconds");
+  const dateEl = document.getElementById("date");
+  const greetingEl = document.getElementById("greeting");
+  const ringFg = document.getElementById("ring-fg");
+
+  const R = 94;
+  const CIRC = 2 * Math.PI * R;
+  ringFg.style.strokeDasharray = CIRC;
+  ringFg.style.strokeDashoffset = CIRC;
+
+  const pad = n => n < 10 ? "0" + n : "" + n;
+  function getGreeting(h) {
+    if (h >= 5 && h < 12) return "Доброе утро";
+    if (h >= 12 && h < 18) return "Добрый день";
+    if (h >= 18 && h < 23) return "Добрый вечер";
+    return "Доброй ночи";
+  }
+  function tick() {
+    const now = new Date();
+    const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+    clockEl.innerHTML = pad(h) + '<span class="colon">:</span>' + pad(m);
+    secEl.textContent = pad(s);
+    greetingEl.textContent = getGreeting(h);
+
+    const days = ["Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"];
+    const months = ["Января","Февраля","Марта","Апреля","Мая","Июня","Июля","Августа","Сентября","Октября","Ноября","Декабря"];
+    dateEl.textContent = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+
+    const secOfDay = h * 3600 + m * 60 + s;
+    ringFg.style.strokeDashoffset = CIRC * (1 - secOfDay / 86400);
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  /* ============================================================
+     CANVAS-ФОНЫ
+     ============================================================ */
+  const canvas = document.getElementById("bg-canvas");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, DPR = 1;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + "px"; canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  const stars = [];
+  for (let i = 0; i < 160; i++) {
+    stars.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + 0.4, tw: Math.random() * Math.PI * 2, sp: 0.5 + Math.random() * 1.5 });
+  }
+  const rainDrops = [];
+  for (let i = 0; i < 180; i++) {
+    rainDrops.push({ x: Math.random(), y: Math.random(), len: 10 + Math.random() * 18, sp: 600 + Math.random() * 500, op: 0.25 + Math.random() * 0.5 });
+  }
+
+  let currentBg = "night";
+  let t = 0;
+
+  function drawNight(dt) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#050714"); g.addColorStop(0.55, "#0e1630"); g.addColorStop(1, "#1a2342");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      s.tw += dt * s.sp;
+      ctx.globalAlpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(s.tw));
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H * 0.7, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawStars(dt) {
+    ctx.fillStyle = "#02030a"; ctx.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      s.tw += dt * s.sp * 1.4;
+      ctx.globalAlpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(s.tw));
+      ctx.fillStyle = "#cfe4ff";
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r * 1.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const neb = ctx.createRadialGradient(W * 0.7, H * 0.3, 10, W * 0.7, H * 0.3, H * 0.6);
+    neb.addColorStop(0, "rgba(120,80,255,0.10)"); neb.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = neb; ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawSunset(dt) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2a1b4a"); g.addColorStop(0.4, "#7a3b6a"); g.addColorStop(0.7, "#e26a5a"); g.addColorStop(1, "#ffb26b");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    const cx = W * 0.5, cy = H * 0.68, sunR = Math.min(W, H) * 0.16;
+    const glow = ctx.createRadialGradient(cx, cy, sunR * 0.2, cx, cy, sunR * 3.2);
+    glow.addColorStop(0, "rgba(255,220,140,0.95)");
+    glow.addColorStop(0.35, "rgba(255,160,80,0.45)");
+    glow.addColorStop(1, "rgba(255,120,60,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx, cy, sunR * 3.2, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#ffe9a8";
+    ctx.beginPath(); ctx.arc(cx, cy, sunR, 0, Math.PI * 2); ctx.fill();
+
+    ctx.globalAlpha = 0.25; ctx.fillStyle = "#ffd166";
+    ctx.fillRect(cx - sunR * 0.9, cy + sunR * 1.2, sunR * 1.8, 4);
+    ctx.globalAlpha = 1;
+
+    for (let i = 0; i < 40; i++) {
+      const s = stars[i];
+      ctx.globalAlpha = 0.5; ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H * 0.35, s.r * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawRain(dt) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#1a2233"); g.addColorStop(0.5, "#2a3448"); g.addColorStop(1, "#3a455c");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(180,210,255,0.6)"; ctx.lineWidth = 1;
+    for (const d of rainDrops) {
+      d.y += (d.sp / H) * dt;
+      if (d.y > 1.05) { d.y = -0.05; d.x = Math.random(); }
+      ctx.globalAlpha = d.op;
+      ctx.beginPath();
+      ctx.moveTo(d.x * W, d.y * H);
+      ctx.lineTo(d.x * W - 2, d.y * H + d.len);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    if (Math.random() < 0.004) {
+      ctx.fillStyle = "rgba(200,220,255,0.35)";
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawAurora(dt) {
+    ctx.fillStyle = "#04061a"; ctx.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      s.tw += dt * s.sp;
+      ctx.globalAlpha = 0.35 + 0.5 * (0.5 + 0.5 * Math.sin(s.tw));
+      ctx.fillStyle = "#fff";
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H * 0.7, s.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const bands = 3;
+    for (let b = 0; b < bands; b++) {
+      const phase = t * (0.25 + b * 0.12);
+      const yBase = H * (0.18 + b * 0.08);
+      const grd = ctx.createLinearGradient(0, yBase, W, yBase + H * 0.25);
+      if (b === 0) { grd.addColorStop(0, "rgba(0,255,170,0)"); grd.addColorStop(0.5, "rgba(0,255,170,0.22)"); grd.addColorStop(1, "rgba(0,255,170,0)"); }
+      else if (b === 1) { grd.addColorStop(0, "rgba(120,80,255,0)"); grd.addColorStop(0.5, "rgba(120,80,255,0.22)"); grd.addColorStop(1, "rgba(120,80,255,0)"); }
+      else { grd.addColorStop(0, "rgba(0,180,255,0)"); grd.addColorStop(0.5, "rgba(0,180,255,0.18)"); grd.addColorStop(1, "rgba(0,180,255,0)"); }
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.moveTo(0, yBase);
+      for (let x = 0; x <= W; x += 40) {
+        const y = yBase + Math.sin(x * 0.006 + phase) * 40 + Math.sin(x * 0.013 + phase * 1.7) * 18;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, yBase + H * 0.3); ctx.lineTo(0, yBase + H * 0.3);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now; t += dt;
+    if (currentBg === "night") drawNight(dt);
+    else if (currentBg === "stars") drawStars(dt);
+    else if (currentBg === "sunset") drawSunset(dt);
+    else if (currentBg === "rain") drawRain(dt);
+    else if (currentBg === "aurora") drawAurora(dt);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  const tabs = document.getElementById("tabs");
+  function setBg(name) {
+    currentBg = name;
+    try { localStorage.setItem("ts_bg", name); } catch (e) {}
+    document.querySelectorAll(".tab").forEach(btn => btn.classList.toggle("active", btn.dataset.bg === name));
+  }
+  tabs.addEventListener("click", (e) => {
+    const btn = e.target.closest(".tab");
+    if (!btn) return;
+    setBg(btn.dataset.bg);
+  });
+  let savedBg = "night";
+  try { savedBg = localStorage.getItem("ts_bg") || "night"; } catch (e) {}
+  setBg(savedBg);
+
+  /* ============================================================
+     ПЕРЕКЛЮЧЕНИЕ РАЗДЕЛОВ
+     ============================================================ */
+  const sectionTabs = document.getElementById("section-tabs");
+  let currentSection = "clock";
+
+  function setSection(name) {
+    currentSection = name;
+    document.querySelectorAll(".sec-tab").forEach(b => b.classList.toggle("active", b.dataset.sec === name));
+    document.querySelectorAll(".section").forEach(s => s.classList.toggle("active", s.id === "sec-" + name));
+    if (name === "snake") startSnake();
+    else stopSnake();
+    if (name === "tetris") startTetris();
+    else stopTetris();
+  }
+  sectionTabs.addEventListener("click", (e) => {
+    const btn = e.target.closest(".sec-tab");
+    if (!btn) return;
+    setSection(btn.dataset.sec);
+  });
+
+  /* ============================================================
+     КАЛЬКУЛЯТОР
+     ============================================================ */
+  const calcDisplay = document.getElementById("calc-display");
+  const calcButtons = document.getElementById("calc-buttons");
+  let calcExpr = "";
+
+  function calcUpdate(val) {
+    calcExpr = val;
+    calcDisplay.textContent = calcExpr || "0";
+  }
+
+  calcButtons.addEventListener("click", (e) => {
+    const btn = e.target.closest(".calc-btn");
+    if (!btn) return;
+    const k = btn.dataset.k;
+
+    if (k === "C") { calcUpdate(""); return; }
+    if (k === "DEL") { calcUpdate(calcExpr.slice(0, -1)); return; }
+    if (k === "=") {
+      if (!calcExpr) return;
+      try {
+        const safe = calcExpr.replace(/[^0-9+\-*/.()]/g, "");
+        const result = Function('"use strict"; return (' + safe + ')')();
+        calcUpdate(String(result));
+      } catch (err) {
+        calcDisplay.textContent = "Ошибка";
+        calcExpr = "";
+      }
+      return;
+    }
+    calcUpdate(calcExpr + k);
+  });
+
+  /* ============================================================
+     ЗМЕЙКА
+     ============================================================ */
+  const snakeCanvas = document.getElementById("snake-canvas");
+  const sctx = snakeCanvas.getContext("2d");
+  const snakeScoreEl = document.getElementById("snake-score");
+  const snakeRestartBtn = document.getElementById("snake-restart");
+
+  const SNAKE_SIZE = 400;
+  const CELL = 20;
+  const COLS = SNAKE_SIZE / CELL;
+
+  let snake = [];
+  let snakeDir = { x: 1, y: 0 };
+  let snakeNextDir = { x: 1, y: 0 };
+  let snakeFood = { x: 5, y: 5 };
+  let snakeScore = 0;
+  let snakeInterval = null;
+  let snakeAlive = false;
+
+  function snakeReset() {
+    snake = [{ x: 8, y: 10 }, { x: 7, y: 10 }, { x: 6, y: 10 }];
+    snakeDir = { x: 1, y: 0 };
+    snakeNextDir = { x: 1, y: 0 };
+    snakeScore = 0;
+    snakeAlive = true;
+    snakeScoreEl.textContent = "0";
+    placeSnakeFood();
+    drawSnake();
+  }
+
+  function placeSnakeFood() {
+    while (true) {
+      const fx = Math.floor(Math.random() * COLS);
+      const fy = Math.floor(Math.random() * COLS);
+      if (!snake.some(s => s.x === fx && s.y === fy)) {
+        snakeFood = { x: fx, y: fy };
+        return;
+      }
+    }
+  }
+
+  function drawSnake() {
+    sctx.fillStyle = "#05070f";
+    sctx.fillRect(0, 0, SNAKE_SIZE, SNAKE_SIZE);
+
+    // сетка
+    sctx.strokeStyle = "rgba(255,255,255,0.04)";
+    for (let i = 0; i <= COLS; i++) {
+      sctx.beginPath(); sctx.moveTo(i * CELL, 0); sctx.lineTo(i * CELL, SNAKE_SIZE); sctx.stroke();
+      sctx.beginPath(); sctx.moveTo(0, i * CELL); sctx.lineTo(SNAKE_SIZE, i * CELL); sctx.stroke();
+    }
+
+    // еда
+    sctx.fillStyle = "#ff6b6b";
+    sctx.beginPath();
+    sctx.arc(snakeFood.x * CELL + CELL / 2, snakeFood.y * CELL + CELL / 2, CELL * 0.38, 0, Math.PI * 2);
+    sctx.fill();
+
+    // змея
+    snake.forEach((s, i) => {
+      sctx.fillStyle = i === 0 ? "#ffd166" : "#00e5ff";
+      sctx.fillRect(s.x * CELL + 2, s.y * CELL + 2, CELL - 4, CELL - 4);
+    });
+  }
+
+  function snakeStep() {
+    if (!snakeAlive) return;
+    snakeDir = snakeNextDir;
+    const head = { x: snake[0].x + snakeDir.x, y: snake[0].y + snakeDir.y };
+
+    if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= COLS ||
+        snake.some(s => s.x === head.x && s.y === head.y)) {
+      snakeAlive = false;
+      return;
+    }
+
+    snake.unshift(head);
+
+    if (head.x === snakeFood.x && head.y === snakeFood.y) {
+      snakeScore += 10;
+      snakeScoreEl.textContent = snakeScore;
+      placeSnakeFood();
+    } else {
+      snake.pop();
+    }
+    drawSnake();
+  }
+
+  function startSnake() {
+    if (!snakeInterval) {
+      snakeReset();
+      snakeInterval = setInterval(snakeStep, 110);
+    }
+  }
+  function stopSnake() {
+    if (snakeInterval) { clearInterval(snakeInterval); snakeInterval = null; }
+  }
+  snakeRestartBtn.addEventListener("click", () => {
+    snakeReset();
+  });
+
+  /* ============================================================
+     ТЕТРИС
+     ============================================================ */
+  const tetrisCanvas = document.getElementById("tetris-canvas");
+  const tctx = tetrisCanvas.getContext("2d");
+  const tetrisScoreEl = document.getElementById("tetris-score");
+  const tetrisLinesEl = document.getElementById("tetris-lines");
+  const tetrisRestartBtn = document.getElementById("tetris-restart");
+
+  const TCOLS = 10;
+  const TROWS = 20;
+  const TCELL = 30;
+
+  const SHAPES = [
+    [[1,1,1,1]],                 // I
+    [[1,1],[1,1]],               // O
+    [[0,1,0],[1,1,1]],           // T
+    [[1,0,0],[1,1,1]],           // L
+    [[0,0,1],[1,1,1]],           // J
+    [[0,1,1],[1,1,0]],           // S
+    [[1,1,0],[0,1,1]]            // Z
+  ];
+  const COLORS = ["#00e5ff","#ffd166","#b46bff","#ff8a3d","#3498db","#2ecc71","#e74c3c"];
+
+  let tetrisGrid = [];
+  let tetrisPiece = null;
+  let tetrisScore = 0;
+  let tetrisLines = 0;
+  let tetrisInterval = null;
+  let tetrisAlive = false;
+
+  function tetrisReset() {
+    tetrisGrid = Array.from({ length: TROWS }, () => Array(TCOLS).fill(0));
+    tetrisScore = 0; tetrisLines = 0;
+    tetrisScoreEl.textContent = "0"; tetrisLinesEl.textContent = "0";
+    tetrisAlive = true;
+    spawnTetrisPiece();
+    drawTetris();
+  }
+
+  function spawnTetrisPiece() {
+    const idx = Math.floor(Math.random() * SHAPES.length);
+    const shape = SHAPES[idx].map(row => row.slice());
+    tetrisPiece = {
+      shape,
+      color: COLORS[idx],
+      x: Math.floor((TCOLS - shape[0].length) / 2),
+      y: 0
+    };
+    if (collides(tetrisPiece, 0, 0)) {
+      tetrisAlive = false;
+      tetrisPiece = null;
+    }
+  }
+
+  function collides(piece, ox, oy) {
+    for (let y = 0; y < piece.shape.length; y++) {
+      for (let x = 0; x < piece.shape[y].length; x++) {
+        if (!piece.shape[y][x]) continue;
+        const gx = piece.x + x + ox;
+        const gy = piece.y + y + oy;
+        if (gx < 0 || gx >= TCOLS || gy >= TROWS) return true;
+        if (gy >= 0 && tetrisGrid[gy][gx]) return true;
+      }
+    }
+    return false;
+  }
+
+  function rotatePiece(piece) {
+    const s = piece.shape;
+    const rotated = s[0].map((_, i) => s.map(row => row[i]).reverse());
+    return rotated;
+  }
+
+  function tryRotate() {
+    if (!tetrisPiece) return;
+    const rotated = rotatePiece(tetrisPiece);
+    const old = tetrisPiece.shape;
+    tetrisPiece.shape = rotated;
+    if (collides(tetrisPiece, 0, 0)) tetrisPiece.shape = old;
+  }
+
+  function lockPiece() {
+    if (!tetrisPiece) return;
+    for (let y = 0; y < tetrisPiece.shape.length; y++) {
+      for (let x = 0; x < tetrisPiece.shape[y].length; x++) {
+        if (!tetrisPiece.shape[y][x]) continue;
+        const gx = tetrisPiece.x + x;
+        const gy = tetrisPiece.y + y;
+        if (gy >= 0 && gy < TROWS && gx >= 0 && gx < TCOLS) {
+          tetrisGrid[gy][gx] = tetrisPiece.color;
+        }
+      }
+    }
+    clearTetrisLines();
+    spawnTetrisPiece();
+  }
+
+  function clearTetrisLines() {
+    let cleared = 0;
+    for (let y = TROWS - 1; y >= 0; y--) {
+      if (tetrisGrid[y].every(c => c)) {
+        tetrisGrid.splice(y, 1);
+        tetrisGrid.unshift(Array(TCOLS).fill(0));
+        cleared++;
+        y++;
+      }
+    }
+    if (cleared) {
+      tetrisLines += cleared;
+      tetrisScore += cleared * 100;
+      tetrisLinesEl.textContent = tetrisLines;
+      tetrisScoreEl.textContent = tetrisScore;
+    }
+  }
+
+  function tetrisStep() {
+    if (!tetrisAlive || !tetrisPiece) return;
+    if (!collides(tetrisPiece, 0, 1)) tetrisPiece.y++;
+    else lockPiece();
+    drawTetris();
+  }
+
+  function drawTetris() {
+    tctx.fillStyle = "#05070f";
+    tctx.fillRect(0, 0, TCOLS * TCELL, TROWS * TCELL);
+
+    for (let y = 0; y < TROWS; y++) {
+      for (let x = 0; x < TCOLS; x++) {
+        const c = tetrisGrid[y][x];
+        if (c) {
+          tctx.fillStyle = c;
+          tctx.fillRect(x * TCELL + 1, y * TCELL + 1, TCELL - 2, TCELL - 2);
+        }
+      }
+    }
+
+    if (tetrisPiece) {
+      tctx.fillStyle = tetrisPiece.color;
+      for (let y = 0; y < tetrisPiece.shape.length; y++) {
+        for (let x = 0; x < tetrisPiece.shape[y].length; x++) {
+          if (!tetrisPiece.shape[y][x]) continue;
+          const gx = tetrisPiece.x + x;
+          const gy = tetrisPiece.y + y;
+          if (gy >= 0) {
+            tctx.fillRect(gx * TCELL + 1, gy * TCELL + 1, TCELL - 2, TCELL - 2);
+          }
+        }
+      }
+    }
+
+    if (!tetrisAlive) {
+      tctx.fillStyle = "rgba(0,0,0,0.6)";
+      tctx.fillRect(0, 0, TCOLS * TCELL, TROWS * TCELL);
+      tctx.fillStyle = "#ff6b6b";
+      tctx.font = "bold 28px Segoe UI";
+      tctx.textAlign = "center";
+      tctx.fillText("GAME OVER", TCOLS * TCELL / 2, TROWS * TCELL / 2);
+    }
+  }
+
+  function startTetris() {
+    if (!tetrisInterval) {
+      tetrisReset();
+      tetrisInterval = setInterval(tetrisStep, 500);
+    }
+  }
+  function stopTetris() {
+    if (tetrisInterval) { clearInterval(tetrisInterval); tetrisInterval = null; }
+  }
+  tetrisRestartBtn.addEventListener("click", () => {
+    tetrisReset();
+  });
+
+  /* ============================================================
+     КЛАВИАТУРА (для змейки и тетриса)
+     ============================================================ */
+  document.addEventListener("keydown", (e) => {
+    if (currentSection === "snake") {
+      if (e.key === "ArrowUp" && snakeDir.y !== 1) snakeNextDir = { x: 0, y: -1 };
+      if (e.key === "ArrowDown" && snakeDir.y !== -1) snakeNextDir = { x: 0, y: 1 };
+      if (e.key === "ArrowLeft" && snakeDir.x !== 1) snakeNextDir = { x: -1, y: 0 };
+      if (e.key === "ArrowRight" && snakeDir.x !== -1) snakeNextDir = { x: 1, y: 0 };
+      if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)) e.preventDefault();
+    }
+    if (currentSection === "tetris" && tetrisPiece) {
+      if (e.key === "ArrowLeft" && !collides(tetrisPiece, -1, 0)) tetrisPiece.x--;
+      if (e.key === "ArrowRight" && !collides(tetrisPiece, 1, 0)) tetrisPiece.x++;
+      if (e.key === "ArrowDown" && !collides(tetrisPiece, 0, 1)) tetrisPiece.y++;
+      if (e.key === "ArrowUp") tryRotate();
+      if (e.key === " ") {
+        while (!collides(tetrisPiece, 0, 1)) tetrisPiece.y++;
+        lockPiece();
+      }
+      drawTetris();
+      if (["ArrowLeft","ArrowRight","ArrowDown","ArrowUp"," "].includes(e.key)) e.preventDefault();
+    }
+  });
+
+});
+</script>
+</body>
+</html>
